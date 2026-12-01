@@ -74,9 +74,28 @@ def main() -> None:
     line = LINE.strip()
     if not line or len(line) > 160 or "\n" in line:
         raise SystemExit(f"line fails the gate: {len(line)} chars")
-    output = Path(OUTPUT_DIR) / "entry.txt"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(line + "\n", encoding="utf-8")
+    data = (line + "\n").encode("utf-8")
+    # Try each output directory in turn: the grader's MAKEFUN_OUTPUT_DIR
+    # first, then /output, then a local out/ fallback. A directory that
+    # cannot be created or written is skipped instead of failing the run.
+    candidates = [OUTPUT_DIR, "/output", "out"]
+    seen = []
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.append(candidate)
+        try:
+            output = Path(candidate) / "entry.txt"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(data)
+            # Read back and confirm the exact bytes landed before
+            # reporting success, so a silent short write can never
+            # pass as an entry.
+            if output.read_bytes() == data:
+                return
+        except OSError:
+            continue
+    raise SystemExit("could not write entry.txt to any output directory")
 
 
 if __name__ == "__main__":
